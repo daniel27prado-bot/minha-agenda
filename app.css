@@ -273,3 +273,9 @@ main:focus-visible{outline:none}
 .amostra{width:36px;height:36px;border-radius:12px;background:var(--meu);flex:none}
 .passo{margin:0 0 12px;padding-inline-start:22px}.passo li{padding:3px 0}
 .codigo{font-size:26px;font-weight:700;letter-spacing:.06em;text-align:center;background:var(--meu-suave);border-radius:16px;padding:18px 8px;margin:16px 0;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.selo{background:var(--tinta);color:var(--fundo);font-size:13px;font-weight:640;border-radius:6px;padding:1px 7px}
+.evl{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;border-bottom:1px solid var(--linha)}.evl .ev{border:0}.evl .check{margin:0}
+.ende{text-align:left;justify-content:flex-start;font-weight:500;margin-bottom:8px}
+.s7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:14px;text-align:center;font-size:13px;color:var(--tinta-2)}
+.s7 i{display:flex;align-items:flex-end;height:84px;margin:4px 0;background:var(--linha);border-radius:8px;overflow:hidden}.s7 i b{display:block;width:100%;background:var(--meu)}
+.campo input#i-ass,.campo input#i-cid{text-align:left}a.bt{text-decoration:none;color:inherit}.prog strong{color:var(--tinta);font-weight:640}

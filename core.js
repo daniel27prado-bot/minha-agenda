@@ -101,9 +101,9 @@ const Core = (() => {
   const APPT = /\b(reuniao|call|consulta|dentista|medic[oa]|retorno|dr\.?|dra\.?|aula|jantar|almoco|visita|vistoria|entrevista|aniversario|festa|show|voo|viagem|ferias|plantao|obra|prova|casamento|missa|culto|treino|academia|terapia|sessao|jogo|trabalho|curso)\b/;
   const B = '(?:^|\\s|\\u0001)', Z = '(?=\\s|$|[,.;!?]|\\u0001)';
 
-  function parse(raw, now) {
+  function parse(raw, now, nomes) {
     now = now || new Date();
-    const today = iso(now), r = { title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, rem: null, place: '', fast: null, shared: false, notes: [], alt: null, more: null, auto: false };
+    const today = iso(now), r = { title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, rem: null, place: '', fast: null, shared: false, notes: [], alt: null, more: null, auto: false, top: false };
     const flat = s => [...s].map(c => { const x = noAcc(c); return x.length === c.length ? x : c; }).join('');
     const src = raw.replace(/\s+/g, ' ').trim().normalize('NFC'), cut = []; let low = flat(src), m; const whole = low;
     const take = (re, ok) => { if (typeof re === 'string') re = new RegExp(re); const g = new RegExp(re.source, 'g'); let m; while ((m = g.exec(low)) && ok && !ok(m)) g.lastIndex = m.index + 1; if (!m) return null; const lead = m[0].length - m[0].replace(/^[\s\u0001]+/, '').length; cut.push([m.index + lead, m.index + m[0].length]); low = low.slice(0, m.index) + '\u0001'.repeat(m[0].length) + low.slice(m.index + m[0].length); return m; };
@@ -113,11 +113,23 @@ const Core = (() => {
     const street = x => !/\b(?:rua|r\.|av\.?|avenida|praca|pca\.?|alameda|al\.|travessa|largo|rodovia|viaduto|bairro|vila|jardim)$/.test(low.slice(0, x.index));
     const yr = y => y ? +y + (y.length === 2 ? 2000 : 0) : 0, bad = () => r.notes.push('Essa data não existe. Confira o dia.');
 
+    // fala natural: tira o chamado, os pedidos ("quero que você coloque na minha agenda") e guarda o que importa
+    const nm = (nomes || []).map(n => flat(n).trim().replace(/[^a-z0-9 ]/g, '')).filter(Boolean).join('|');
+    if (nm) take('^(?:ei |oi |ola |ok |o )?(?:' + nm + ')' + '(?=[\\s,.!:]|$)[\\s,.!:]*');
+    const FIM = '(?=$|[.;]|,? (?:e )?(?:eu |voce |me |quero|gostaria|coloca|coloque|deix|lembr|avis|com \\d|as \\d|dia \\d|amanha|hoje|bem dest|e importante))';
+    if ((m = take(B + ',? ?(?:e )?(?:a |o |com )?(?:localizacao|endereco|local)(?: (?:e|eh|fica|sera|vai ser))?,?:? (?:n[oa] |em |a |o )?([^\\u0001]+?)' + FIM) || take(B + ',? ?(?:e )?(?:fica|vai ser|sera) (?:n[oa]|em) ([^\\u0001]+?)' + FIM))) { const i = m.index + m[0].lastIndexOf(m[1]); r.place = src.slice(i, i + m[1].length).trim().replace(/^./, c => c.toUpperCase()); }
+    if (take(B + ',? ?(?:e )?(?:(?:quero|gostaria) que (?:voce )?)?(?:(?:coloque|coloca|deixe|deixa|marque|marca) (?:la |isso |ai |ele |ela )*)?(?:bem |muito )?(?:destacad[oa]|em destaque)' + Z) || take(B + ',? ?(?:e |que )?(?:e |muito |super )*(?:importante|urgente)' + Z)) r.top = true;
+    while (take(B + ',? ?(?:e )?(?:(?:tambem|que|quero|gostaria|voce) )*(?:me )?(?:lembr(?:e|a|ar)|avis(?:e|a|ar))(?:-me)? (?:tambem )?(?:no dia anterior|na vespera|no dia antes)' + Z)) r.rem = [...(r.rem || []), 1440];
+    const VERB = '(?:colo(?:que|ca|car)|adicion(?:e|a|ar)|anot(?:e|a|ar)|mar(?:que|ca|car)|agend(?:e|a|ar)|bot(?:e|a|ar)|ponha|cri(?:e|a|ar)|salv(?:e|a|ar)|inclu(?:a|i|ir))', AG = '(?: (?:n[ao]|em|pr[ao]|para [ao]) (?:minha |meu |nossa )?(?:agenda|calendario))';
+    while (take(B + ',? ?(?:e |ai |entao )*(?:por favor,? )?(?:eu )?(?:(?:quero|queria|gostaria|preciso|pode|poderia|da pra)(?: que)?(?: voce)?(?: me)? )?' + VERB + ' (?:pra mim )?(?:(?:ess[ea]|est[ea]|a|o|uma?) )?(?:atividade|compromisso|evento|tarefa|item|isso|lembrete)' + AG + '?(?: (?:de|para|pra))?' + Z) || take(B + ',? ?(?:e |ai )?(?:(?:quero|queria|gostaria|preciso|pode)(?: que)?(?: voce)? )?(?:' + VERB + ')' + AG + Z) || take(B + '(?:n[ao]|em) (?:minha |meu )(?:agenda|calendario)' + Z));
+    take('^[\\s\\u0001,.]*(?:por favor,? )?(?:que )?(?:eu )?(?:tenho|vou ter|terei|marquei|agendei|to com|estou com|vai ter)(?: que(?: ir)?)?(?: (?:uma?|n[oa]|o|a))?(?= )');
+    let wdSaid = null; if ((m = take(B + '(?:n[ao] |ness[ae] |nest[ae] |est[ae] |proxim[ao] )*' + WDR + ',? (?=dia (?:\\d|' + NW + ')|\\d{1,2}\\/\\d|\\d{1,2} de )'))) wdSaid = WD[m[1]];
+
     if (take(B + '(?:para |pra )?(?:compartilhad[oa]|compartilhar|em conjunto|calendario conjunto)' + Z)) r.shared = true;
     if ((m = take(B + '(?:com |em |de )?jejum (?:de )?(\\d{1,2}) ?(?:h|horas?)\\b'))) r.fast = +m[1];
     // avisos: "me avisa 1 dia e 1 hora antes"
     const Q = N1 + ' ?(minutos?|min|horas?|h|dias?|semanas?)', uni = (n, u) => num(n) * (/^m/.test(u) ? 1 : /^h/.test(u) ? 60 : /^d/.test(u) ? 1440 : 10080);
-    while ((m = take(B + '(?:me )?(?:lembr(?:ar|a|e|ete)|avis(?:ar|a|e|o)|alarme)(?:-me)?(?: com)? ' + Q + '(?:,? (?:e )?' + Q + ')? (?:antes|de antecedencia)(?: d[aeo]s?)?' + Z))) { r.rem = [...(r.rem || []), uni(m[1], m[2]), ...(m[3] ? [uni(m[3], m[4])] : [])]; }
+    while ((m = take(B + '(?:(?:,|e|que|quero|gostaria|voce|tambem) )*(?:me )?(?:lembr(?:ar|a|e|ete)|avis(?:ar|a|e|o)|alarme)(?:-me)?(?: tambem)?(?: com)? ' + Q + '(?:,? (?:e )?' + Q + ')? (?:antes|de antecedencia)(?: d[aeo]s?)?' + Z))) { r.rem = [...(r.rem || []), uni(m[1], m[2]), ...(m[3] ? [uni(m[3], m[4])] : [])]; }
 
     // duração: "por 7 dias", "de 1h", "com 2 horas de duração"
     let lasts = 0, runs = 0; if ((m = take(B + '(?:por|durante) ' + N1 + ' (dias|semanas)' + Z))) runs = num(m[1]) * (m[2][0] === 's' ? 7 : 1);
@@ -176,6 +188,8 @@ const Core = (() => {
       else if (take(B + '(?:na )?semana que vem' + Z)) r.date = add(today, 8 - now.getDay());
     }
 
+    if (wdSaid !== null && r.date && !r.rep && dow(r.date) !== wdSaid) r.notes.push(cap(fmt(r.date)) + ' não cai em ' + DN[wdSaid] + '. Confira a data.');
+
     // hora
     if (r.time === null) {
       const PER = '(?: d[ae] (manha|tarde|noite|madrugada))?', MI = '(?: e (meia|quinze|trinta|quarenta e cinco|quarenta|vinte|dez|cinquenta|cinco|\\d{2}))?';
@@ -211,12 +225,12 @@ const Core = (() => {
 
     // título: o que sobrou do texto original
     cut.sort((a, b) => a[0] - b[0]); let t = '', p = 0; for (const [a, b] of cut) { if (a >= p) t += src.slice(p, a) + ' '; p = Math.max(p, b); } t += src.slice(p);
-    t = t.replace(/\s+/g, ' ').replace(/ ([,.;!?])/g, '$1').trim();
+    t = t.replace(/\s+/g, ' ').replace(/ ([,.;!?])/g, '$1').replace(/([,.;])(?:\s*(?:e\b)?\s*[,.;])+/g, '$1').trim();
     r.kind = EXAM.test(whole) ? 'exame' : (r.time && r.end) || APPT.test(whole) ? 'compromisso' : 'tarefa';
-    if (r.kind !== 'tarefa') { const pl = /\s(?:n[oa]s?|em) ((?:lab|laboratorio|clinica|hospital|consultorio|shopping|restaurante|posto|unidade|rua|av|avenida|escritorio|predio|faculdade|maua|bar|casa)\b.*)$/.exec(flat(t)); if (pl) { r.place = t.slice(pl.index + pl[0].length - pl[1].length).trim(); t = t.slice(0, pl.index); } }
+    if (r.rem) r.rem = [...new Set(r.rem)].sort((a, b) => a - b); if (r.kind !== 'tarefa' && !r.place) { const pl = /\s(?:n[oa]s?|em) ((?:lab|laboratorio|clinica|hospital|consultorio|shopping|restaurante|posto|unidade|rua|av|avenida|escritorio|predio|faculdade|maua|bar|casa)\b.*)$/.exec(flat(t)); if (pl) { r.place = t.slice(pl.index + pl[0].length - pl[1].length).trim(); t = t.slice(0, pl.index); } }
     const trim = s => s.replace(/^[\s,;:.!–-]+/, '').replace(/[\s,;:.!–-]+$/, '');
     t = trim(t).replace(/^me acord[ae]r?\b/i, 'acordar').replace(/^(?:por favor,? )?(?:me |não me deixe esquecer de |preciso |tenho que |tenho )?(?:lembr[ae]r?(?:-me)?(?: d[eoa])?|marca?r?|agendar?|anotar?|adicionar?|avis[ae]r?(?: d[eoa])?)\s+/i, '').replace(/^(?:tenho que|preciso|tenho)\s+/i, '');
-    for (let i = 0; i < 3; i++) t = trim(t).replace(/(?:^|\s+)(?:no|na|em|de|do|da|às|as|para|pra|dia|e|a|até|ate|das|agora)$/i, '');
+    for (let i = 0; i < 3; i++) t = trim(t).replace(/(?:^|[\s,]+)(?:no|na|em|de|do|da|às|as|para|pra|dia|e|a|o|até|ate|das|agora|eu|que|você|voce|quero)$/i, '');
     t = trim(t); r.title = t ? t[0].toUpperCase() + t.slice(1) : '';
     if (r.kind === 'exame') r.shared = false;
     if (r.date && holiday(r.date) && !r.rep) r.notes.push(cap(fmt(r.date)) + ' é feriado: ' + holiday(r.date) + '.');
@@ -243,7 +257,7 @@ const Core = (() => {
   // kind do aviso: 'item' (pode concluir), 'aviso' (véspera, jejum, exame) ou 'dia'. snz: avisos adiados pela pessoa.
   function alarms(items, days, cfg, now, max, horizon, snz) {
     const t0 = iso(now), to = add(t0, horizon || 30), out = []; max = max || 60;
-    const put = (when, title, body, o, tag, type) => { if (when > now) out.push({ id: hash(o ? o.id + o.key + tag : tag + iso(when)), when, title, body, item: o ? o.id : null, key: o ? o.key : null, type, low: !o || !!o.it.routine }); };
+    const put = (when, title, body, o, tag, type) => { if (when > now) out.push({ id: hash(o ? o.id + o.key + tag : tag + iso(when)), when, title: o && o.it.top ? 'Importante: ' + title : title, body, item: o ? o.id : null, key: o ? o.key : null, type, low: !o || !!o.it.routine }); };
     const wake = !cfg || cfg.wakeOn !== false ? cfg && cfg.wake || '06:30' : null;
     for (const o of list(items, days, t0, add(to, 8))) {
       if (o.done) continue; const ty = o.it.kind === 'exame' ? 'aviso' : 'item', st = o.time && at(o.date, o.time), chg = Math.max(o.it.made || 0, o.it.mod || 0);

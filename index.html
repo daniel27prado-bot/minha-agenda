@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://wrpgvamvzjvbqgsbbzqi.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://wrpgvamvzjvbqgsbbzqi.supabase.co https://nominatim.openstreetmap.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -76,6 +76,8 @@
     <div id="f-rep" hidden><div class="ds" id="i-days"></div><div class="campo"><label for="i-until">Termina em</label><input id="i-until" type="date"></div><label class="op"><input type="checkbox" id="i-routine"><span>Faz parte da minha rotina</span></label></div>
     <div class="campo"><span>Lembrar</span><div class="chips" id="i-rem" role="group" aria-label="Lembretes"></div></div>
     <div class="campo"><label for="i-place">Local</label><input id="i-place" autocomplete="off" placeholder="Opcional"></div>
+    <button type="button" class="link" id="b-end" data-a="endereco">Buscar endereço</button><div id="f-end" aria-live="polite"></div>
+    <label class="op"><input type="checkbox" id="i-top"><span>Destacar como importante</span></label>
     <div class="campo"><label for="i-notes">Observações</label><textarea id="i-notes" rows="1" placeholder="Opcional"></textarea></div>
     </details>
   </form>
