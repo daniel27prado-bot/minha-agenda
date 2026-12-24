@@ -103,7 +103,11 @@ const Core = (() => {
 
   function parse(raw, now, nomes) {
     now = now || new Date();
-    const today = iso(now), r = { title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, rem: null, place: '', fast: null, shared: false, notes: [], alt: null, more: null, auto: false, top: false };
+    const today = iso(now), r = { title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, rem: null, place: '', fast: null, shared: false, notes: [], alt: null, more: null, auto: false, top: false, desp: null };
+    // "com alarme", "me desperte 1 hora antes", "sem despertador"
+    raw = raw.replace(/(^|[\s,])(?:e )?(?:(sem) (?:o |tocar )?(?:alarme|despertador|despertar)|(s[óo]) (?:com )?(?:a )?notifica[çc][ãa]o)(?=$|[\s,.;])/i, (_, a) => { r.desp = false; return a.trim(); });
+    if (r.desp === null) raw = raw.replace(/((?:^|[\s,])(?:carro|moto|port[ãa]o|porta|casa|r[áa]dio|rel[óo]gio))?([\s,]+)(?:e )?(?:com|p[õo]e|ponha|coloca|coloque|liga|ligue) (?:o |um )?(?:alarme|despertador)(?=$|[\s,.;])/i, (t, x) => { if (x) return t; r.desp = true; return ''; });
+    raw = raw.replace(/(^|[\s,])(?:quero que )?(?:voc[êe] )?(?:me (?:desperte|desperta|despertar|acorde|acorda|acordar)|(?:pode )?me despertar)(?=$|[\s,.;])/i, (t, a, i, s) => { r.desp = true; const d = s.slice(i + t.length); return a + (/^,? (?:com )?(?:\d+|um|uma|meia|dois|duas|tr[êe]s|quinze|trinta|na hora|no dia anterior|na v[ée]spera)\b.*(?:antes|anteced|na hora|anterior|v[ée]spera)/i.test(d) ? 'me lembre' : s.slice(0, i).replace(/[\s,]/g, '') ? '' : 'acordar'); });
     const flat = s => [...s].map(c => { const x = noAcc(c); return x.length === c.length ? x : c; }).join('');
     const src = raw.replace(/\s+/g, ' ').trim().normalize('NFC'), cut = []; let low = flat(src), m; const whole = low;
     const take = (re, ok) => { if (typeof re === 'string') re = new RegExp(re); const g = new RegExp(re.source, 'g'); let m; while ((m = g.exec(low)) && ok && !ok(m)) g.lastIndex = m.index + 1; if (!m) return null; const lead = m[0].length - m[0].replace(/^[\s\u0001]+/, '').length; cut.push([m.index + lead, m.index + m[0].length]); low = low.slice(0, m.index) + '\u0001'.repeat(m[0].length) + low.slice(m.index + m[0].length); return m; };
@@ -252,12 +256,14 @@ const Core = (() => {
 
   /* ---------- lembretes ---------- */
   const defRem = k => k === 'exame' ? [120] : k === 'compromisso' ? [30] : [0];
+  // despertador: o que a pessoa escolheu no item; sem escolha, compromissos e exames despertam
+  const desperta = (it, cfg) => typeof it.desp === 'boolean' ? it.desp : it.kind !== 'tarefa' && !(cfg && cfg.desp === false);
   const human = n => n === 0 ? 'na hora' : n < 60 ? n + ' min antes' : n < 1440 ? (n % 60 ? Math.floor(n / 60) + ' h ' + n % 60 + ' min' : n / 60 + ' h') + ' antes' : n < 10080 ? n / 1440 + (n === 1440 ? ' dia' : ' dias') + ' antes' : n / 10080 + (n === 10080 ? ' semana' : ' semanas') + ' antes';
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 1) || 1; }
   // kind do aviso: 'item' (pode concluir), 'aviso' (véspera, jejum, exame) ou 'dia'. snz: avisos adiados pela pessoa.
   function alarms(items, days, cfg, now, max, horizon, snz) {
     const t0 = iso(now), to = add(t0, horizon || 30), out = []; max = max || 60;
-    const put = (when, title, body, o, tag, type) => { if (when > now) out.push({ id: hash(o ? o.id + o.key + tag : tag + iso(when)), when, title: o && o.it.top ? 'Importante: ' + title : title, body, item: o ? o.id : null, key: o ? o.key : null, type, low: !o || !!o.it.routine }); };
+    const put = (when, title, body, o, tag, type) => { if (when > now) out.push({ id: hash(o ? o.id + o.key + tag : tag + iso(when)), when, title: o && o.it.top ? 'Importante: ' + title : title, body, item: o ? o.id : null, key: o ? o.key : null, type, low: !o || !!o.it.routine, desp: !!o && /^r\d/.test(tag) && +tag.slice(1) < 720 && desperta(o.it, cfg) }); };
     const wake = !cfg || cfg.wakeOn !== false ? cfg && cfg.wake || '06:30' : null;
     for (const o of list(items, days, t0, add(to, 8))) {
       if (o.done) continue; const ty = o.it.kind === 'exame' ? 'aviso' : 'item', st = o.time && at(o.date, o.time), chg = Math.max(o.it.made || 0, o.it.mod || 0);
@@ -292,6 +298,6 @@ const Core = (() => {
     for (const a of alarms(items, days, cfg, now, 900, 30, snz)) L.push('BEGIN:VEVENT', 'UID:' + a.id + '@agenda-pessoal', 'DTSTAMP:' + u(now), 'DTSTART:' + u(a.when), 'DTEND:' + u(new Date(+a.when + 5 * 6e4)), 'SUMMARY:' + e(a.title), 'DESCRIPTION:' + e(a.body), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0S', 'DESCRIPTION:' + e(a.title), 'END:VALARM', 'END:VEVENT');
     L.push('END:VCALENDAR'); return L.map(fold).join('\r\n') + '\r\n';
   }
-  return { iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, fmt, repText, defRem, human, alarms, ics, DN, DS, MN };
+  return { iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, fmt, repText, defRem, desperta, human, alarms, ics, DN, DS, MN };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

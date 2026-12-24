@@ -24,7 +24,7 @@
   function sane(v) {
     const r = obj(v.rep), w = Array.isArray(r.days) ? r.days.filter(d => Number.isInteger(d) && d >= 0 && d < 7) : null, ex = {};
     for (const [k, e] of Object.entries(obj(v.ex))) if (dt(k) && e && typeof e === 'object') { const x = ex[k] = { skip: !!e.skip }; if (dt(e.date)) x.date = e.date; if ('time' in e) x.time = hr(e.time); if ('end' in e) x.end = hr(e.end); }
-    return { ...v, title: str(v.title), kind: ['exame', 'compromisso'].includes(v.kind) ? v.kind : 'tarefa', date: dt(v.date), time: hr(v.time), end: hr(v.end), ex, done: obj(v.done), place: str(v.place), notes: str(v.notes), prep: str(v.prep), phone: str(v.phone), top: !!v.top, by: str(v.by), fast: v.fast > 0 && v.fast <= 48 ? +v.fast : null,
+    return { ...v, title: str(v.title), kind: ['exame', 'compromisso'].includes(v.kind) ? v.kind : 'tarefa', date: dt(v.date), time: hr(v.time), end: hr(v.end), ex, done: obj(v.done), place: str(v.place), notes: str(v.notes), prep: str(v.prep), phone: str(v.phone), top: !!v.top, desp: typeof v.desp === 'boolean' ? v.desp : null, by: str(v.by), fast: v.fast > 0 && v.fast <= 48 ? +v.fast : null,
       rem: Array.isArray(v.rem) ? v.rem.filter(n => Number.isInteger(n) && n >= 0) : null, docs: (Array.isArray(v.docs) ? v.docs : []).filter(d => d && typeof d.t === 'string'),
       rep: ['d', 'w', 'm', 'y', 'nth'].includes(r.f) && dt(v.date) ? { ...r, n: r.n > 0 ? Math.floor(r.n) || 1 : 1, day: r.day > 0 && r.day < 32 ? Math.floor(r.day) : null, days: w, until: dt(r.until) } : null };
   }
@@ -287,7 +287,24 @@
   }
   // iPhone: o teclado cobre a página; levanta a folha
   if (window.visualViewport) { const vv = visualViewport, f = () => document.documentElement.style.setProperty('--tec', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); vv.addEventListener('resize', f); vv.addEventListener('scroll', f); }
-  const N = () => window.Nativo || null;
+  const N = () => window.Nativo || null, DP = () => N() && N().alarme ? N().alarme : null;
+  const SONS = { aurora: 'Aurora, suave', sino: 'Sino', marimba: 'Marimba', passaros: 'Pássaros', digital: 'Digital', urgente: 'Urgente, forte' };
+  const nomeSom = d => SONS[d.som] || d.nome || 'Som do celular';
+  function vDesp() {
+    if (!DP()) return ''; const d = DP().ler();
+    return `<section class="bloco" id="b-desp"><h2>Alarme</h2><p class="sec sub">Toca com som até você desligar, mesmo com a agenda fechada. A soneca é de 10 minutos.</p>
+    ${d.volume === 0 ? '<div class="aviso erro">O volume do alarme do celular está no zero. Aumente nas configurações de som.</div>' : ''}${d.cheia === false ? '<div class="aviso">Falta permitir a tela cheia. Sem ela o alarme toca, mas aparece só como notificação.<div class="grade"><button class="bt vazado" data-a="telaCheia">Permitir tela cheia</button></div></div>' : ''}
+    <button class="aj larga" data-a="sons"><span>Som do alarme<span class="sec" style="display:block">${esc(nomeSom(d))}</span></span>${ic('dir')}</button>
+    <div class="aj"><div>Vibrar junto</div><button class="sw" role="switch" data-a="vibra" aria-checked="${d.vibra !== false}" aria-label="Vibrar junto com o alarme"></button></div>
+    <div class="aj"><div>Tocar nos compromissos e exames<div class="sec">Em cada item você pode mudar</div></div><button class="sw" role="switch" data-a="despOn" aria-checked="${S.cfg.desp !== false}" aria-label="Tocar alarme nos compromissos e exames"></button></div>
+    <div class="grade"><button class="bt vazado" data-a="testaAl">Testar alarme</button></div></section>`;
+  }
+  function pSons(foco) {
+    const d = DP().ler(), fora = !SONS[d.som];
+    panel('Som do alarme', `<p class="sec">Toque para ouvir e escolher.</p><div class="sons" role="group" aria-label="Sons">${Object.entries(SONS).map(([k, n]) => `<button type="button" data-a="som" data-v="${k}" aria-pressed="${d.som === k}"><span>${n}</span>${ic('ok')}</button>`).join('')}<button type="button" data-a="somCel" aria-pressed="${fora}"><span>Escolher um som do celular${fora ? `<span class="sec" style="display:block">${esc(nomeSom(d))}</span>` : ''}</span>${ic(fora ? 'ok' : 'dir')}</button></div><button class="bt cheio larga" style="margin-top:16px" data-a="somFim">Pronto</button>`);
+    if (foco) { const b = $(foco); b && b.focus(); }
+  }
+  window.somMudou = erro => { if (!DP()) return; if (erro) toast('Este celular não abriu a lista de sons.'); if ($('.sons')) pSons('[data-a=somCel]'); render(); };
   function vAj() {
     const up = alarms(now(), 6), others = [...new Set(S.items.filter(i => i.shared && i.by && i.by !== S.uid).map(i => i.by))];
     let H = `<h1>Ajustes</h1><section class="bloco"><h2>${esc(S.cfg.nome || 'Você')}</h2><button class="aj larga" data-a="cores"><span>Cor do aplicativo<span class="sec" style="display:block">${CORES[pintada][0]}</span></span><i class="amostra"></i></button><div class="grade"><button class="bt vazado" data-a="nome">Mudar nome</button><button class="bt vazado" data-a="pin">${temPin() ? 'Mudar PIN' : 'Criar PIN'}</button><button class="bt vazado" data-a="sair">${NV ? 'Bloquear' : 'Sair'}</button>${NV ? '<button class="bt vazado" data-a="senha">Mudar senha</button><button class="bt vazado" data-a="recCod">Código de recuperação</button><button class="bt vazado" data-a="sairConta">Sair da conta</button>' : ''}</div>${NV ? `<p class="sec">${esc((NV.sessao() || {}).email)}</p>` : ''}</section>
@@ -299,7 +316,7 @@
     ${N() ? `<p class="sec sub" id="nat">${esc(S.nat || '')}</p>` : `<p class="sec" style="margin-top:12px">Com a agenda aberta, o lembrete aparece e toca na tela. Com ela fechada, quem toca é o celular: envie os próximos 30 dias e abra o arquivo no telefone. Envie de novo quando a agenda mudar bastante.</p>`}
     <div class="grade">${N() ? '<button class="bt cheio" data-a="natPerm">Ativar lembretes</button>' : downloads ? '<button class="bt cheio" data-a="ics">Enviar lembretes ao celular</button>' : ''}<button class="bt vazado" data-a="testar">Testar lembrete</button></div>
     ${up.length ? `<h2 style="font-size:16px;margin-top:20px">Próximos</h2>` + up.map(a => `<div class="ev"><span class="hora">${C.pad(a.when.getHours())}:${C.pad(a.when.getMinutes())}</span><div><strong>${esc(a.title)}</strong><div class="meta"><span>${C.iso(a.when) === today() ? 'hoje' : C.fmt(C.iso(a.when))}</span></div></div></div>`).join('') : '<p class="sec">Nenhum lembrete marcado para os próximos 30 dias.</p>'}</section>
-    <section class="bloco"><h2>Agenda em conjunto</h2>`;
+    ${vDesp()}<section class="bloco"><h2>Agenda em conjunto</h2>`;
     if (NV) H += `<p class="sec sub">Cada pessoa vê só o que você dividir com ela. O resto continua privado.</p>${espacos().map(e => { const n = (e.p || []).length; return `<button class="aj larga" data-a="esp" data-v="${esc(e.g)}"><span><span class="tag">${ic('par')}${esc(nomeEsp(e.g))}</span><span class="sec" style="display:block">${n < 2 ? 'Ninguém entrou ainda' : S.items.filter(i => i.grupo === e.g).length + ' em conjunto'}</span></span>${ic('dir')}</button>`; }).join('')}<div class="grade"><button class="bt vazado" data-a="convite">Convidar alguém</button><button class="bt vazado" data-a="aceitar">Tenho um convite</button></div>`; else H += S.mode === 'db' ? `${others.length ? `<div class="aj"><span class="tag">${ic('par')}${esc(others.map(nameOf).join(', '))}</span></div>` : ''}<p class="sec sub">Quem você convidar vê e muda só os itens "Em conjunto". O resto continua privado. Convide como Editor, e só alguém de confiança: Editor também pode alterar o próprio aplicativo.</p><claude-share hidden><button class="bt vazado larga" style="margin-top:12px">Convidar alguém</button></claude-share>` : '<p class="sec sub">Disponível quando a agenda está aberta pelo Claude, com a sua conta.</p>';
     H += `</section><section class="bloco"><h2>Desfazer</h2><div class="grade"><button class="bt vazado" data-a="desfazer" ${S.undo.length ? '' : 'disabled'}>Desfazer última mudança</button></div><p class="sec">${S.items.length} ${S.items.length === 1 ? 'item' : 'itens'} na agenda</p></section>`;
     return H;
@@ -321,7 +338,7 @@
     const v = VZ(); if (!v) return toast('Aqui não dá para ouvir. Use o microfone do teclado.');
     let t; try { t = await v.ouvir('Diga o que marcar'); } catch (e) { openForm(null, null); toast(e && e.message === 'negado' ? 'Sem permissão para o microfone. Use o do teclado.' : 'Não consegui ouvir. Escreva ou use o microfone do teclado.'); return; }
     if (!t || !t.trim()) { toast('Não ouvi nada. Tente de novo.'); return; } openForm(null, null); F.text = t.trim(); readText(); F.ouvi = F.text;
-    if (F.v.title) { F.text = F.v.title; for (const k of ['kind', 'date', 'time', 'end', 'rep', 'fast', 'shared', 'top', 'place', 'rem']) F.touched[k] = 1; } $('#i-frase').value = F.text; fill(); grow($('#i-frase')); $('#i-frase').blur(); if (F.v.place) buscaEnd(true);
+    if (F.v.title) { F.text = F.v.title; for (const k of ['kind', 'date', 'time', 'end', 'rep', 'fast', 'shared', 'top', 'place', 'rem', 'desp']) F.touched[k] = 1; } $('#i-frase').value = F.text; fill(); grow($('#i-frase')); $('#i-frase').blur(); if (F.v.place) buscaEnd(true);
     if (S.cfg.fala !== false && v.falar) { const x = F.v, d = x.date ? (x.date === today() ? 'hoje' : x.date === C.add(today(), 1) ? 'amanhã' : C.DN[C.dow(x.date)] + ', dia ' + +x.date.slice(8) + ' de ' + C.MN[+x.date.slice(5, 7) - 1]) : 'sem data', h = x.time ? 'às ' + +x.time.slice(0, 2) + (x.time.slice(3) === '00' ? ' horas' : ' e ' + +x.time.slice(3)) : ''; v.falar(x.title ? `${x.title}, ${d} ${h}. ${F.notes.length ? 'Tem um aviso na tela. ' : ''}Confira e toque em salvar.` : 'Não entendi o que marcar. Escreva o nome.'); }
   }
   let ultEnd = 0; const cid = () => (S.cfg.cidade || '').trim();
@@ -337,7 +354,7 @@
   /* ================= formulário ================= */
   let F = null; // {it?, o?, touched:{}, ...valores}
   const REM = [0, 10, 15, 30, 60, 120, 1440];
-  const blank = d => ({ title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, routine: false, rem: null, more: null, fast: null, prep: '', docs: [], phone: '', place: '', notes: '', top: false, shared: false, grupo: '', ...d });
+  const blank = d => ({ title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, routine: false, rem: null, more: null, fast: null, prep: '', docs: [], phone: '', place: '', notes: '', top: false, desp: null, shared: false, grupo: '', ...d });
   function openForm(o, preset) {
     closeP(); const it = o && o.it;
     F = { o: o || null, v: it ? blank({ ...strip(it), shared: it.shared, grupo: it.grupo || '', date: o.date, time: o.time, end: o.end }) : blank(preset), touched: {}, text: it ? it.title : (preset && preset.text) || '', edit: !!it, notes: [], alt: null, was: '' };
@@ -351,7 +368,7 @@
   function readText() {
     const r = C.parse(F.text, now(), nomes()); F.notes = r.notes; F.alt = r.alt;
     const set = (k, x) => { if (!F.touched[k]) F.v[k] = (k === 'date' && r.auto && F.def.date) || (x ?? F.def[k] ?? x); };
-    F.v.title = r.title; ['kind', 'date', 'time', 'end', 'rep', 'fast', 'shared', 'top'].forEach(k => set(k, r[k])); if (!F.touched.place) F.v.place = r.place; if (!F.touched.rem) F.v.rem = r.rem; F.v.more = F.touched.time || F.touched.rep ? null : r.more;
+    F.v.title = r.title; ['kind', 'date', 'time', 'end', 'rep', 'fast', 'shared', 'top'].forEach(k => set(k, r[k])); if (!F.touched.place) F.v.place = r.place; if (!F.touched.rem) F.v.rem = r.rem; if (!F.touched.desp) F.v.desp = r.desp ?? F.def.desp ?? null; F.v.more = F.touched.time || F.touched.rep ? null : r.more;
     if (r.kind === 'exame' && !F.touched.shared) F.v.shared = false; if (NV && !F.touched.shared) { const e = espacos(); if (F.v.shared && e.length === 1) F.v.grupo = e[0].g; else if (F.v.shared) { F.v.shared = false; F.notes.push(e.length ? 'Escolha com quem dividir.' : 'Convide alguém em Ajustes para dividir.'); } }
     if (F.v.time && !F.v.date) F.v.date = today(); if (F.v.end && !r.end && !F.touched.end) F.v.end = null;
   }
@@ -362,7 +379,7 @@
     const r = v.rep, k = !r ? '' : r.f === 'w' && (r.n || 1) === 1 ? ((r.days || []).join('') === '12345' ? 'u' : 'w') : r.f === 'd' && (r.n || 1) === 1 ? 'd' : r.f === 'm' && (r.n || 1) === 1 ? 'm' : r.f === 'y' ? 'y' : 'x';
     const x = $('#i-rep option[value=x]'); x.hidden = k !== 'x'; if (k === 'x') x.textContent = C.repText({ ...r, until: null }); $('#i-rep').value = F.week && r ? 'w' : k;
     $('#f-rep').hidden = !r; $('#i-days').hidden = !r || r.f !== 'w'; if (r) { set('#i-until', r.until); $('#i-routine').checked = !!v.routine; $('#i-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" data-a="fday" data-v="${d}" aria-pressed="${(r.days || []).includes(d)}" aria-label="${C.DN[d]}">${C.DS[d]}</button>`).join(''); }
-    $('#f-exame').hidden = v.kind !== 'exame'; $('#i-top').checked = !!v.top;
+    $('#f-exame').hidden = v.kind !== 'exame'; $('#i-top').checked = !!v.top; $('#f-desp').hidden = !DP() || !v.time; $('#i-desp').checked = C.desperta(v, S.cfg); $('#f-desp-r').textContent = (v.rem || C.defRem(v.kind)).some(n => n < 720) ? 'Toca até você desligar' : 'Escolha um lembrete no mesmo dia para ele tocar';
     const rem = v.rem || C.defRem(v.kind); $('#i-rem').innerHTML = v.time ? [...new Set([...REM, ...rem])].sort((a, b) => a - b).map(n => `<button type="button" data-a="frem" data-v="${n}" aria-pressed="${rem.includes(n)}">${ic('ok')}${n ? C.human(n) : 'Na hora'}</button>`).join('') : `<span class="sec" style="padding:4px 0">${v.kind === 'exame' ? 'Na véspera, às 18:00' : 'Escolha uma hora para ser lembrado'}</span>`;
     const others = F.edit || !F.text.trim() ? '' : v.title ? [v.title, v.date ? C.fmt(v.date) : 'sem data', v.time ? v.time + (v.end ? ' às ' + v.end : '') : v.date ? 'sem horário' : '', v.rep ? C.repText(v.rep).toLowerCase() : ''].filter(Boolean).join(', ') : '';
     $('#f-dica').textContent = F.edit ? '' : others || 'Escreva do seu jeito. Data e hora entram sozinhas.';
@@ -383,6 +400,7 @@
     else if (k === 'rep') { F.touched.rep = 1; const d = F.v.date || today(), u = F.v.rep && F.v.rep.until || null; F.week = x === 'w'; F.v.rep = x === '' ? null : x === 'u' ? { f: 'w', days: [1, 2, 3, 4, 5], until: u } : x === 'w' ? { f: 'w', days: [C.dow(d)], until: u } : x === 'x' ? F.v.rep : { f: x, until: u }; if (F.v.rep && !F.v.date) F.v.date = d; }
     else if (k === 'until') F.v.rep = { ...F.v.rep, until: x || null };
     else if (k === 'routine') { F.v.routine = e.target.checked; F.touched.routine = 1; }
+    else if (k === 'desp') { F.v.desp = e.target.checked; F.touched.desp = 1; }
     else if (k === 'top') { F.v.top = e.target.checked; F.touched.top = 1; }
     else if (k === 'docs') F.v.docs = x.split('\n').map(s => s.trim()).filter(Boolean).map(t => ({ t, ok: !!(F.v.docs || []).find(d => d.t === t && d.ok) }));
     else if (k === 'result') return;
@@ -440,7 +458,7 @@
   let P = null;
   function openItem(o) {
     if (!o) { toast('Este item não existe mais.'); return; } P = o; const it = o.it, t = today(), D = [], add = (k, x) => x && D.push(`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`);
-    add('Quando', o.date ? (o.date === t ? 'Hoje' : cap(C.fmt(o.date))) + (o.time ? ', ' + o.time + (o.end ? ' às ' + o.end : '') : ', sem horário') : 'Sem data'); if (it.rep) add('Repete', C.repText(it.rep)); if (it.top) add('Destaque', 'Importante'); add('Local', it.place);
+    add('Quando', o.date ? (o.date === t ? 'Hoje' : cap(C.fmt(o.date))) + (o.time ? ', ' + o.time + (o.end ? ' às ' + o.end : '') : ', sem horário') : 'Sem data'); if (it.rep) add('Repete', C.repText(it.rep)); if (it.top) add('Destaque', 'Importante'); if (DP() && o.time && !o.done && C.desperta(it, S.cfg) && (it.rem || C.defRem(it.kind)).some(n => n < 720)) add('Alarme', 'Toca até você desligar'); add('Local', it.place);
     if (it.kind === 'exame') { if (it.fast) add('Jejum', it.fast + ' horas' + (o.time ? ', a partir de ' + (x => C.fmt(C.iso(x)) + ', ' + C.hhmm(x.getHours() * 60 + x.getMinutes()))(new Date(C.at(o.date, o.time) - it.fast * 36e5)) : '')); add('Preparo', it.prep); add('Telefone', it.phone); }
     add('Observações', it.notes); if (it.shared) add('Criado por', cap(nameOf(it.by))); if (o.done && it.shared) add('Concluído por', cap(nameOf(o.done.by)));
     let H = `<dl class="dados">${D.join('')}</dl>`;
@@ -486,7 +504,7 @@
     last = n;
     if (S.min !== hm()) { S.min = hm(); if (S.tab === 'hoje' || S.tab === 'aj') render(); }
   }
-  setInterval(tick, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); flushAll(); alarmsChanged(); } });
+  setInterval(tick, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); flushAll(); alarmsChanged(); if (DP() && S.tab === 'aj') render(); } });
   function alarmsChanged() { if (!N() || !S.ready) return; clearTimeout(syncT); syncT = setTimeout(async () => { try { const l = alarms(now(), N().max || 59, N().max ? 45 : 30); S.nat = await N().sync(l, l.cut); } catch { S.nat = 'Não foi possível marcar os lembretes. Toque em Ativar lembretes.'; } const e = $('#nat'); if (e) e.textContent = S.nat || ''; }, 400); }
   window.acaoVoz = () => { if (!S.ready || porta()) return false; go('hoje'); falaItem(); };
   window.aoLembrete = (a, id, key) => { if (!S.ready || S.mode === 'conta') return false; const o = find(id, key); if (!o) return; if (a === 'concluir' && !o.done) toggle(o); else if (a === 'adiar') soneca({ id: 7 + (Date.now() % 1e9), title: o.it.title, body: o.time ? 'Às ' + o.time : '', item: id, key, type: o.it.kind === 'exame' ? 'aviso' : 'item' }); else if (!porta()) openItem(o); };
@@ -546,6 +564,7 @@
     rest2: async () => { let d; try { d = await decodigo($('#i-rest').value); } catch (e) { $('#rest-e').innerHTML = `<div class="aviso erro">${e === 'cortado' ? 'O texto chegou incompleto. Copie de novo e cole inteiro, do começo ao FIM.' : 'Esse texto não é uma cópia da agenda. Confira se colou tudo.'}</div>`; return; } const { pin, ...c } = d.config || {}, novo = !S.cfg.nome; if (!novo) { delete c.nome; } S.dentro = true; ls.set('saiu', null); if (c.cor) pinta(c.cor); closeP(); bring(d.itens, d.dias, c); if (novo && c.nome) contaNome(c.nome); },
     cor: b => { pinta(b.dataset.v); $$('.cores button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === pintada)); if (!porta()) cfgSet({ cor: pintada }, null); }, cores: () => panel('Cor do aplicativo', paleta() + '<button class="bt cheio larga" style="margin-top:16px" data-a="fechar">Pronto</button>'),
     voz: () => falaItem(), endereco: () => buscaEnd(), usaEnd: b => { F.v.place = S.ends[+b.dataset.v]; F.touched.place = 1; $('#i-place').value = F.v.place; $('#f-end').innerHTML = ''; fill(); }, falaOn: () => cfgSet({ fala: S.cfg.fala === false }, null),
+    sons: () => pSons(), som: b => { DP().def(b.dataset.v); pSons(`[data-a=som][data-v=${b.dataset.v}]`); DP().provar(); }, somCel: () => DP().celular(), somFim: () => { DP().calar(); closeP(); render(); }, vibra: () => { DP().vibra(DP().ler().vibra === false); render(); }, despOn: () => cfgSet({ desp: S.cfg.desp === false }, null), testaAl: async () => toast(await DP().testar()), telaCheia: () => DP().cheia(),
     tela: b => { S.tela = b.dataset.v; render(); }, recarrega: () => location.reload(), copCod: () => copia2(S.codigo),
     convite: () => { panel('Convidar alguém', `<form id="f-conv" novalidate><label for="v-nome">Quem você quer convidar?</label><input class="busca" id="v-nome" maxlength="30" autocomplete="off" placeholder="Nome da pessoa"><p class="sec" style="margin-top:8px">Ela terá um espaço só com você. Não vê o que você divide com outras pessoas.</p><button class="bt cheio larga" style="margin-top:12px">Gerar código</button></form>`); $('#v-nome').focus(); },
     gera: async (g, n) => { try { const c = await NV.rpc('convidar2', { p_grupo: g, p_nome: n || null }); NV.ler(); panel(g ? 'Mais um convite' : 'Convite para ' + n, `<p class="codigo">${esc(c)}</p><button class="bt cheio larga" data-a="copConv" data-v="${esc(c)}">Copiar código</button><button class="bt vazado larga" style="margin-top:8px" data-a="copConv" data-v="${esc('Instale a agenda por aqui: https://minhaagenda-app.github.io/baixar.html\nDepois toque em Criar conta e use o código ' + c)}">Copiar mensagem com o link</button><p style="margin-top:16px">A pessoa instala pelo link, toca em Criar conta e digita o código. Quem já tem conta usa Ajustes, "Tenho um convite".</p><p class="sec" style="margin-top:12px">Vale por 7 dias e para uma pessoa.</p>`); } catch (e) { toast(e.code === 'cheio' ? 'Limite de pessoas atingido.' : 'Sem conexão. Tente de novo.'); } },

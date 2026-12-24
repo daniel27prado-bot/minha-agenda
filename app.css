@@ -279,3 +279,5 @@ main:focus-visible{outline:none}
 .s7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:14px;text-align:center;font-size:13px;color:var(--tinta-2)}
 .s7 i{display:flex;align-items:flex-end;height:84px;margin:4px 0;background:var(--linha);border-radius:8px;overflow:hidden}.s7 i b{display:block;width:100%;background:var(--meu)}
 .campo input#i-ass,.campo input#i-cid{text-align:left}a.bt{text-decoration:none;color:inherit}.prog strong{color:var(--tinta);font-weight:640}
+.sons{display:grid;margin-top:8px}.sons button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 2px;text-align:left;font-size:17px;border-bottom:1px solid var(--linha)}.sons button[data-a=som] svg{visibility:hidden}.sons button[aria-pressed=true]{font-weight:640}.sons button[aria-pressed=true] svg{visibility:visible}
+#f-desp{padding:8px 0}
