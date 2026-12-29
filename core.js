@@ -99,10 +99,69 @@ const Core = (() => {
   const NW = Object.keys(NUM).filter(k => k !== 'meia').sort((a, b) => b.length - a.length).join('|'), N1 = '(\\d{1,2}|' + NW + ')', num = x => /^\d+$/.test(x) ? +x : NUM[x];
   const EXAM = /\b(exames?|ultrass?om|ultrassonografia|raio[- ]?x|ressonancia|tomografia|hemograma|ecocardiograma|eletro(cardiograma)?|mamografia|endoscopia|colonoscopia|papanicolau|ergometric[oa]|holter)\b/;
   const APPT = /\b(reuniao|call|consulta|dentista|medic[oa]|retorno|dr\.?|dra\.?|aula|jantar|almoco|visita|vistoria|entrevista|aniversario|festa|show|voo|viagem|ferias|plantao|obra|prova|casamento|missa|culto|treino|academia|terapia|sessao|jogo|trabalho|curso)\b/;
+  const LUG = 'aeroporto|parque|oficina|galpao|obra|mercado|supermercado|banco|rodoviaria|estacao|igreja|escola|colegio|estadio|praia|clube|teatro|cinema|museu|farmacia|padaria|cartorio|forum|correios?|condominio|loja|salao|barbearia|sede|empresa|campus|hotel|pousada|sitio|chacara|fazenda|quadra|terminal|laboratorio|clinica|hospital|consultorio|shopping|restaurante|posto|unidade|rua|avenida|escritorio|predio|faculdade|casa d[aeo]|veterinario|concessionaria|otica|sala|cabeleireiro|lavanderia|autoescola|delegacia|prefeitura|poupatempo|detran|terreno';
   const B = '(?:^|\\s|\\u0001)', Z = '(?=\\s|$|[,.;!?]|\\u0001)';
 
+  // conserta o jeito falado antes de ler: muletas, "à tarde às 4", "dia 7 do 1", "oito da manhã, duas da tarde e dez da noite"
+  const NF = '(?:\\d{1,2}|uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)', PF = '(?:manh[ãa]|tarde|noite|madrugada)';
+  const TF = '(?:[àa]s? )?(' + NF + ')(?: ?h(?:oras?)?)?( e (?:meia|quinze|trinta|\\d{2}))? d[ae] (' + PF + ')';
+  function fala(s) {
+    s = ' ' + s.replace(/\s+/g, ' ').trim() + ' ';
+    s = s.replace(/^ (?:(?:ent[ãa]o|olha|bom|oi|assim|tipo|ah|[ée]+),? )+/i, ' ').replace(/ (?:a[íi]|pr[ao] mim|para mim|por favor|por gentileza|n[ée]|t[áa] bom|t[áa]|viu|hum+|h[ãa]|ahn?|tipo assim)(?=[ ,.;])/gi, '');
+    s = s.replace(/ a manh[ãa](?= (?:[àa]s?|eu|tenho|de|\d))/gi, ' amanhã').replace(/ dia (\d{1,2}) (?:do|de) (0?[1-9]|1[0-2])(?= (?!horas?|h ))/gi, ' dia $1/$2').replace(/(\d{1,2}) horas? e (\d{1,2})(?: minutos?)?(?= )/gi, (t, h, m) => m < 60 ? h + 'h' + pad(+m) : t);
+    s = s.replace(new RegExp(' (?:[àa]|de|pela|da|na|na parte da) (' + PF + '),? ((?:[àa]s?|umas|pelas|l[áa] pelas) ' + NF + '(?: ?h(?:oras?)?)?(?: e (?:meia|quinze|trinta|\\d{2}))?)(?= (?!d[ae] (?:manh|tard|noit)))', 'gi'), (t, p, h) => ' ' + h.replace(/^(?:umas|l[áa] pelas)/i, 'às') + ' da ' + p);
+    s = s.replace(new RegExp(' d[ae] (' + PF + ') d[eo] (?=amanh[ãa]|hoje|depois de|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|dia )', 'gi'), ' da $1 ').replace(/ ((?:linha|sala|bloco|quadra|lote|andar|n[úu]mero|km|etapa|fase|trecho|apartamento|apto|port[ãa]o|torre) \d+) (?=[àa]s? )/gi, ' $1, ').replace(/ tudo (?=(?:amanh[ãa]|hoje|depois de amanh|na |no |dia ))/gi, ' ');
+    const dois = (all, i, t) => { const q = noAcc(all.slice(i + t.length)).trim(), a = noAcc(all.slice(0, i)); return (APPT.test(a) || EXAM.test(a)) && new RegExp('^(?:' + VB + '|(?:uma? )?(?:' + APPT.source.slice(3, -3) + '))(?![a-z])').test(q); };
+    s = s.replace(new RegExp(' ' + TF + '(?:(?:, ?(?:e )?| e | )' + TF + ')+(?=[ ,.;])', 'gi'), (t, ...g) => { if (dois(g[g.length - 1], g[g.length - 2], t)) return t; const l = [...t.matchAll(new RegExp(TF, 'gi'))].map(m => { let h = num(noAcc(m[1])), n = m[2] ? num(noAcc(m[2].slice(3))) ?? 30 : 0; if (/meia/i.test(m[2] || '')) n = 30; if (/^[tn]/i.test(m[3]) && h < 12) h += 12; return pad(h) + ':' + pad(n); }); return ' às ' + l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]; });
+    // "às 8, às 16 e à meia-noite": as doses de uma coisa só
+    const UM = '[àa]s? (' + NF + '|meia[- ]noite|meio[- ]dia)(?: ?h(?:oras?)?)?( e meia)?'; s = s.replace(new RegExp('(?<!\\b(?:das|de|entre) ' + NF + ') ' + UM + '(?:(?:, ?(?:e )?| e | )(?:' + UM + '))+(?= |,|\\.)(?! d[ae] (?:manh|tard|noit))', 'gi'), (t, ...g) => { if (dois(g[g.length - 1], g[g.length - 2], t)) return t; const l = [...t.matchAll(new RegExp(UM, 'gi'))]; if (l.length < 3 && !/ e [àa]/i.test(t)) return t; const h = l.map(m => pad(/noite/i.test(m[1]) ? 0 : /dia/i.test(m[1]) ? 12 : num(noAcc(m[1])) % 24) + ':' + (m[2] ? '30' : '00')); return ' às ' + h.slice(0, -1).join(', ') + ' e ' + h[h.length - 1]; });
+    s = s.replace(/ segunda (?=via|chamada|parcela|etapa|fase|parte|dose|op[çc][ãa]o)/gi, ' 2ª ').replace(/ a partir (das?|d[ao]s?) (?=\d{1,2}(?::\d\d|h| horas?| da )|uma |meia)/gi, ' às ').replace(/ (\d+ (?:minutos?|horas?|dias?|semanas?)) antes e (\d+ (?:minutos?|horas?|dias?|semanas?)) antes/gi, ' $1 e $2 antes');
+    s = s.replace(/(?<! (?:[àa]s?|das|dia|dias|e|de|n[úu]mero)) (\d{1,2}) e (15|30|45)(?= (?:n[oa]|com|em|rua|avenida|av|me|e|amanh[ãa]|hoje|da|depois)(?: |$)| ?$|[,.;])/gi, (t, h, m) => +h < 24 && +h > 5 ? ' às ' + h + 'h' + m : t).replace(/ (?:(?:eu )?tenho |s[ãa]o )?(?:duas|tr[êe]s|quatro|cinco|umas|algumas) (?:coisas|atividades|tarefas|compromissos)(?: (?:pra|para) fazer)?(?= |,|:)/gi, ' ');
+    s = s.replace(/ (?:eu )?vou (?=(?:n[oa]|ao|[àa]|em|pro|pra) )/gi, ' ir ').replace(/ (?:eu )?vou (?=[a-zç]+[aei]r )(?!ter )/gi, ' ');
+    return s.trim();
+  }
+  const AVH = '(?:e )?(?:quero que (?:voce )?)?me (?:lembr|avis|despert)[a-z]*(?: (?:hoje|amanha|no mesmo dia))? ((?:as|a) [a-z\\d:]+(?: ?h(?:oras?)?(?:\\d{2})?)?(?: e (?:meia|quinze|trinta|\\d{2}))?(?: d[ae] (?:manha|tarde|noite))?)(?! (?:de|para|pra|que) )(?![a-z\\d:])';
+
+  // uma fala com várias atividades: corta entre elas. Cada parte precisa ter nome; sem isso, fica uma só.
+  const HS = '(?:\\d{1,2}|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)', HR1 = '(?:(?:as|pelas|a(?! uma? (?!e |hora|da |$))) ' + HS + '(?::\\d{2}| ?h(?:oras?)?(?:\\d{2})?)?|\\d{1,2}(?::\\d{2}| ?h(?:oras?)?(?:\\d{2})?)|(?:ao )?meio[- ]dia)(?: e (?:meia|quinze|trinta|\\d{2}))?(?: d[ae] (?:manha|tarde|noite|madrugada))?(?![a-z\\d:])';
+  const DT1 = '(?:(?:tod[ao]s? (?:[ao]s? )?|n[ao] |para |pra |ness[ae] |est[ae] )?(?:depois de amanha|amanha|hoje|(?:segunda|terca|quarta|quinta|sexta)(?:[- ]feira)?(?: que vem)?|sabado|domingo|dia (?:\\d{1,2}(?:\\/\\d{1,2})?|primeiro)(?: de [a-z]+)?))(?![a-z\\d])';
+  const VB = '(?:(?:me )?(?:ir|passar|buscar|levar|ligar|pagar|comprar|fazer|entregar|mandar|enviar|tomar|pegar|estudar|treinar|correr|jantar|almocar|visitar|resolver|marcar|assistir|encontrar|terminar|revisar|preparar|limpar|arrumar|trocar|falar|conversar|jogar|sair|voltar|trabalhar|cozinhar|lavar|renovar|cancelar|agendar|assinar|imprimir|responder|montar|dar|ver|ler|por|colocar|chegar))';
+  function varios(raw, now, nomes) {
+    now = now || new Date(); const s = fala(raw), low = [...s].map(c => { const x = noAcc(c); return x.length === c.length ? x : c; }).join(''), um = [parse(raw, now, nomes)];
+    // o que é aviso não separa nada: "me lembre 1 hora antes", "me avise às 8"
+    let m, g; const mask = low.replace(/(?:e )?(?:quero que (?:voce )?)?me (?:lembr|avis|despert|acord)[a-z]*(?: (?:tambem|com|de novo))?(?: (?:as|a) [\wà-ú:]+(?: horas?)?(?: d[ae] (?:manha|tarde|noite))?| (?:no dia anterior|na vespera|na hora)|(?: [\w]+){1,8}? (?:antes|antecedencia)| (?:amanha|hoje) (?:as|a) [\w:]+(?: horas?)?)/g, (t, i, all) => /^(?:e )?me (?:acord|despert)[a-z]* (?:as|a|amanha|hoje) /.test(t) || (/ (?:as|a) /.test(t) && !/antes|anteced/.test(t) && (i < 4 || /^ (?:de|para|pra|que) /.test(all.slice(i + t.length)))) ? t : '~'.repeat(t.length)).replace(/\b(?:das|de|entre) (?:as )?(?:\d{1,2}(?:[:h]\d{2}|h)?|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?(?: e (?:meia|\d{2}))? (?:ate |as |a |e )+(?:as )?(?:\d{1,2}(?:[:h]\d{2}|h)?|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|meio[- ]dia)(?: horas?)?(?: e (?:meia|\d{2}))?(?: d[ae] (?:manha|tarde|noite))?/g, t => new RegExp(HS + '(?:[:h]| |$)').test(t) && /\d|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze/.test(t) ? '#'.repeat(t.length) : t);
+    const oco = t => !t.replace(new RegExp('(?<![a-z\\d])' + DT1, 'g'), ' ').replace(/(?<![a-z])(?:eu|tenho|vou|ter|que|e|um|uma|a|o|as|os|de|da|do|no|na|marca|marque|coloca|coloque|anota|agenda|agendar|marcar|preciso|quero|voce|me|lembr[a-z]*|avis[a-z]*|todos?|todas?|ai|para|pra|entao|jarvis)(?![a-z])/g, ' ').replace(/[^a-z\d]/g, '');
+    const cortes = new Set(), add1 = i => cortes.add(i);
+    g = /[.;\n] ?(?=\S)|,? (?:e |ai |e ai )?(?:depois(?! d[aeo])|em seguida|logo depois|tambem (?=tenho|preciso|quero|vou|marca|coloca|anota)|(?=(?:eu )?(?:tenho que|preciso|vou ter que|tenho (?:um|uma)) ))/g; while ((m = g.exec(mask))) { if (m[0] === '') { g.lastIndex++; continue; } if (/^[.]/.test(m[0]) && /\b(?:dr|dra|av|r|sr|sra|prof)$/.test(mask.slice(0, m.index)) || /\d$/.test(mask.slice(0, m.index)) && /^\.\d/.test(mask.slice(m.index))) continue; if (!oco(mask.slice(0, m.index))) add1(m.index); }
+    // duas ou mais horas: cada uma é de uma atividade
+    const H = []; g = new RegExp('(?<![a-z\\d])(?:' + HR1 + '|#{5,})', 'g'); while ((m = g.exec(mask))) H.push([m.index, m.index + m[0].length]);
+    const D = []; g = new RegExp('(?<![a-z\\d])' + DT1, 'g'); while ((m = g.exec(mask))) D.push([m.index, m.index + m[0].length]);
+    const antes = H.length && !oco(mask.slice(0, H[0][0]).replace(new RegExp('^\\s*(?:' + (nomes || []).map(n => noAcc(n).replace(/[^a-z0-9 ]/g, '')).filter(Boolean).join('|') + ')(?![a-z])'), ''));
+    const ini = new RegExp('(?<![a-z\\d~])(?:e |, ?(?:e )?)?(?:' + DT1 + '|(?:eu )?(?:tenho|preciso|vou|marca|coloca|anota) |' + VB + '(?= )|(?:um |uma |o |a )?(?:' + APPT.source.slice(3, -3) + '|' + EXAM.source.slice(3, -3) + ')(?![a-z]))');
+    for (let i = 0; i + 1 < H.length; i++) {
+      const a = H[i][1], b = H[i + 1][0], mid = mask.slice(a, b); if ([...cortes].some(c => c >= a && c <= b)) continue; if (antes && oco(mid)) { const d = D.find(d => d[0] >= a && d[1] <= b); if (d) { const k = / e $/.exec(mask.slice(a, d[0])); add1(k ? a : d[0]); } else if (new RegExp('^\\s*' + ini.source).test(mask.slice(H[i + 1][1])) && /[a-z]/.test(mid)) add1(a); continue; }
+      if (oco(mid)) { if (!antes && i + 1 < H.length && mask.slice(H[i + 1][1]).trim() && mid.trim() === '') continue; if (!/[a-z]/.test(mid.replace(/(?<![a-z])(?:e|as|a)(?![a-z])/g, ''))) continue; }
+      if (!antes) { const d = D.find(d => d[0] >= a && d[1] <= b && !mid.slice(d[1] - a).trim()); add1(d ? d[0] : b); continue; }
+      const dl = new RegExp('^,? ?' + DT1 + '(?=(?:,| e) )').exec(mid); if (dl) { add1(a + dl[0].length); continue; }
+      const x = ini.exec(mid), k = / e |, /.exec(mid); add1(a + (x && k ? Math.min(x.index, k.index) : x ? x.index : k ? k.index : 0));
+    }
+    // sem horas, mas com dois ou mais dias: "terça dentista quinta reunião"
+    const semH = t => t.replace(new RegExp(HR1, 'g'), ' ');
+    if (H.length < 2 && D.length > 1 && !oco(mask.slice(0, D[0][0]))) for (let i = 1; i < D.length; i++) { const a = D[i - 1][1], mid = mask.slice(a, D[i][0]), x = ini.exec(mid), k = / e /.exec(mid); if ((x || /^ e [oa]s? [a-z]/.test(mid)) && !oco(mid) && ![...cortes].some(c => c >= a && c <= D[i][0])) add1(a + (k && x ? Math.min(k.index, x.index) : k ? k.index : x.index)); }
+    else if (H.length < 2 && !/\btod[ao]s?\b/.test(mask)) for (let i = 1; i < D.length; i++) if (!oco(mask.slice(D[i - 1][1], D[i][0])) && !oco(semH(mask.slice(D[i][1]))) && ![...cortes].some(c => c >= D[i - 1][1] && c <= D[i][0])) add1(D[i][0]);
+    // três ou mais verbos em lista: "comprar pão, pagar a conta e ligar pro João"
+    if (!cortes.size && H.length < 2) { const v = [...mask.matchAll(new RegExp('(?:^|(?<= ))(?:e )?' + VB + '(?= )', 'g'))].filter((x, i, l) => !i || !oco(mask.slice(l[i - 1].index + l[i - 1][0].length, x.index))); if (v.length > 2 && v.some(x => /^e /.test(x[0])) && oco(mask.slice(0, v[0].index))) v.slice(1).forEach(x => add1(x.index)); }
+    if (!cortes.size) return um; const p = [0, ...[...cortes].sort((a, b) => a - b), s.length], tx = [];
+    for (let i = 0; i + 1 < p.length; i++) { const t = s.slice(p[i], p[i + 1]).replace(/^[\s,.;]+/, '').replace(/^(?:(?:e|a[íi]) )?(?:(?:logo )?depois|em seguida|tamb[ée]m)(?= (?!d[aeo]))/i, '').replace(/^\s*(?:e|a[íi]) (?:[oa]s? (?=[a-zà-ú]{4}))?/i, '').replace(/[\s,;]+(?:e)?\s*$/, '').trim(); if (t) tx.push(t); }
+    let dia = null; const out = [];
+    for (const t of tx) { const r = parse(t, now, nomes); if (!r.title && !out.length && r.date && !r.time) { dia = r.date; continue; } if (!r.title && out.length && out[out.length - 1].time && r.time && r.date && !r.auto) { const u = out[out.length - 1]; r.title = u.title; r.kind = u.kind; r.place = r.place || u.place; r.rem = r.rem || u.rem; } if (!r.title) return um; if (dia && (!r.date || r.auto) && !r.rep) { r.date = dia; r.auto = false; r.notes = r.notes.filter(n => !/feriado/.test(n)); } const u = out[out.length - 1]; if (u && u.pm && r.time && r.date === u.date && r.time <= u.time && r.time < '12:00' && !/manh|madrug/i.test(t) && hhmm(mins(r.time) + 720) > u.time) { r.time = hhmm(mins(r.time) + 720); r.notes.push('Entendi ' + r.time + '. Mude se for de manhã.'); } r.pm = /tarde|noite/i.test(t) || !!(u && u.pm && r.date === u.date); if (r.date && !r.auto && !r.rep) dia = r.date; out.push(r); }
+    // o dia dito só no fim vale para todas: "dentista às 9 e reunião às 14 amanhã"
+    const z = out[out.length - 1]; if (z && !z.auto && z.date && !z.rep && D.length === 1 && H.length && D[0][0] >= H[H.length - 1][1] && !/[a-z]/.test(mask.slice(D[0][1]))) out.forEach(r => { if (r.auto) { r.date = z.date; r.auto = false; r.notes = r.notes.filter(n => !/feriado/.test(n)); } });
+    return out.length > 1 ? out : um;
+  }
+
   function parse(raw, now, nomes) {
-    now = now || new Date();
+    now = now || new Date(); raw = fala(raw);
     const today = iso(now), r = { title: '', kind: 'tarefa', date: null, time: null, end: null, rep: null, rem: null, place: '', fast: null, shared: false, notes: [], alt: null, more: null, auto: false, top: false, desp: null };
     // "com alarme", "me desperte 1 hora antes", "sem despertador"
     raw = raw.replace(/(^|[\s,])(?:e )?(?:(sem) (?:o |tocar )?(?:alarme|despertador|despertar)|(s[óo]) (?:com )?(?:a )?notifica[çc][ãa]o)(?=$|[\s,.;])/i, (_, a) => { r.desp = false; return a.trim(); });
@@ -126,7 +185,7 @@ const Core = (() => {
     while (take(B + ',? ?(?:e )?(?:(?:tambem|que|quero|gostaria|voce) )*(?:me )?(?:lembr(?:e|a|ar)|avis(?:e|a|ar))(?:-me)? (?:tambem )?(?:no dia anterior|na vespera|no dia antes)' + Z)) r.rem = [...(r.rem || []), 1440];
     const VERB = '(?:colo(?:que|ca|car)|adicion(?:e|a|ar)|anot(?:e|a|ar)|mar(?:que|ca|car)|agend(?:e|a|ar)|bot(?:e|a|ar)|ponha|cri(?:e|a|ar)|salv(?:e|a|ar)|inclu(?:a|i|ir))', AG = '(?: (?:n[ao]|em|pr[ao]|para [ao]) (?:minha |meu |nossa )?(?:agenda|calendario))';
     while (take(B + ',? ?(?:e |ai |entao )*(?:por favor,? )?(?:eu )?(?:(?:quero|queria|gostaria|preciso|pode|poderia|da pra)(?: que)?(?: voce)?(?: me)? )?' + VERB + ' (?:pra mim )?(?:(?:ess[ea]|est[ea]|a|o|uma?) )?(?:atividade|compromisso|evento|tarefa|item|isso|lembrete)' + AG + '?(?: (?:de|para|pra))?' + Z) || take(B + ',? ?(?:e |ai )?(?:(?:quero|queria|gostaria|preciso|pode)(?: que)?(?: voce)? )?(?:' + VERB + ')' + AG + Z) || take(B + '(?:n[ao]|em) (?:minha |meu )(?:agenda|calendario)' + Z));
-    take('^[\\s\\u0001,.]*(?:por favor,? )?(?:que )?(?:eu )?(?:tenho|vou ter|terei|marquei|agendei|to com|estou com|vai ter)(?: que(?: ir)?)?(?: (?:uma?|n[oa]|o|a))?(?= )');
+    take('^[\\s\\u0001,.]*(?:por favor,? )?(?:que )?(?:eu )?(?:tenho|vou ter|terei|marquei|agendei|to com|estou com|vai ter)(?: que)?(?: (?:uma?|o|a))?(?= )');
     let wdSaid = null; if ((m = take(B + '(?:n[ao] |ness[ae] |nest[ae] |est[ae] |proxim[ao] )*' + WDR + ',? (?=dia (?:\\d|' + NW + ')|\\d{1,2}\\/\\d|\\d{1,2} de )'))) wdSaid = WD[m[1]];
 
     if (take(B + '(?:para |pra )?(?:compartilhad[oa]|compartilhar|em conjunto|calendario conjunto)' + Z)) r.shared = true;
@@ -134,6 +193,9 @@ const Core = (() => {
     // avisos: "me avisa 1 dia e 1 hora antes"
     const Q = N1 + ' ?(minutos?|min|horas?|h|dias?|semanas?)', uni = (n, u) => num(n) * (/^m/.test(u) ? 1 : /^h/.test(u) ? 60 : /^d/.test(u) ? 1440 : 10080);
     while ((m = take(B + '(?:(?:,|e|que|quero|gostaria|voce|tambem) )*(?:me )?(?:lembr(?:ar|a|e|ete)|avis(?:ar|a|e|o)|alarme)(?:-me)?(?: tambem)?(?: com)? ' + Q + '(?:,? (?:e )?' + Q + ')? (?:antes|de antecedencia)(?: d[aeo]s?)?' + Z))) { r.rem = [...(r.rem || []), uni(m[1], m[2]), ...(m[3] ? [uni(m[3], m[4])] : [])]; }
+
+    // "reunião às 9, me lembre às 8"
+    let avh = null; if (new RegExp(HR1).test(low.replace(new RegExp(AVH), '')) && (m = take(B + ',? ?' + AVH, x => x.index > 3))) avh = parse('x ' + m[1], at(today, '00:00')).time;
 
     // duração: "por 7 dias", "de 1h", "com 2 horas de duração"
     let lasts = 0, runs = 0; if ((m = take(B + '(?:por|durante) ' + N1 + ' (dias|semanas)' + Z))) runs = num(m[1]) * (m[2][0] === 's' ? 7 : 1);
@@ -189,6 +251,8 @@ const Core = (() => {
         else if (m[1] || m[3] === ' que vem') { r.alt = add(today, n + 7); r.notes.push('"Que vem" pode ser ' + fmt(r.date) + ' ou ' + fmt(r.alt) + '. Confira a data.'); }
       }
       else if (!r.rep && take(B + '(?:n[eo]sse |neste |no |este )?(?:fim|final) de semana' + Z)) { r.date = add(today, (6 - now.getDay() + 7) % 7); r.notes.push('Coloquei no sábado. Mude se for domingo.'); }
+      else if (!r.rep && (m = take(B + '(?:em |para |pra )' + MOR + Z))) { const y = now.getFullYear(), k = MO[m[1]]; r.date = iso(new Date(k < now.getMonth() + 1 ? y + 1 : y, k - 1, k === now.getMonth() + 1 ? now.getDate() : 1)); r.notes.push('Você disse só o mês. Escolha o dia.'); }
+      else if (take(B + '(?:no )?mes que vem' + Z)) { r.date = iso(new Date(now.getFullYear(), now.getMonth() + 1, 1)); r.notes.push('Coloquei no dia 1 do mês que vem. Escolha o dia.'); }
       else if (take(B + '(?:na )?semana que vem' + Z)) r.date = add(today, 8 - now.getDay());
     }
 
@@ -202,19 +266,20 @@ const Core = (() => {
       const strong = g => g[1] || g[2] || g[4] || g[5];
       const G = i => [m[i], m[i + 1], m[i + 2], m[i + 3], m[i + 4]];
       const tok = x => /h|:/.test(x);
-      if ((m = take(B + '(\\d{1,2}|dez|quinze|vinte|cinco) (?:minutos )?(?:pr[ao]s|para as) ' + N1 + PER + Z))) { const a = mk2([m[2], null, null, null, m[3]]); if (a) { let t = mins(a.t); if (!a.p && a.h < 7) t += 720; r.time = hhmm(t - num(m[1])); } }
+      if ((m = take(B + '(?:as |a )?(\\d{1,2}|dez|quinze|vinte|cinco) (?:minutos )?(?:pr[ao]s|para as) ' + N1 + PER + Z))) { const a = mk2([m[2], null, null, null, m[3]]); if (a) { let t = mins(a.t); if (!a.p && a.h < 7) t += 720; r.time = hhmm(t - num(m[1])); } }
       else if ((m = take(B + '(?:as |a )?(\\d{1,2}(?:h(?:\\d{2})?|:\\d{2}|(?: ?horas?))?(?:(?:, ?(?:e )?| e )(?:as )?\\d{1,2}(?:h(?:\\d{2})?|:\\d{2}|(?: ?horas?))?)+)' + Z, x => /(?:h(?:\d{2})?|:\d{2}|horas?)$/.test(x[1]) && (/^[\s\u0001]*as? /.test(x[0]) || /^\d{1,2}(?:h|:| ?horas?)/.test(x[1])) && x[1].match(/\d{1,2}(?:(?:h|:)\d{2})?/g).every(q => +q.split(/h|:/)[0] < 24) && !/\bentre$/.test(low.slice(0, x.index))))) { const l = [...new Set(m[1].replace(/ ?horas?/g, 'h').match(/\d{1,2}(?:(?:h|:)\d{2})?/g).map(q => { const [a, b] = q.split(/h|:/); return pad(+a) + ':' + pad(Math.min(59, +(b || 0))); }))]; r.time = l[0]; r.more = l.slice(1); }
       else if ((m = take(B + '(?:(das|de|entre) (?:as )?)?' + HX + ' ?(-|ate as|ate a|ate|as|a|e as|e) ?' + HX + Z, x => (x[7][0] !== 'e' || x[1] === 'entre') && ( tok(x[0].replace(/^\D+$/, '')) && /\d ?h|\d:\d|horas?/.test(x[0]) || x[1] === 'das' || !!x[6] || !!x[12])))) { const b = mk2(G(8)), a = mk2(G(2), b && b.p === 'tarde' && num(m[2]) < 12 && num(m[2]) < num(m[8]) ? 'tarde' : null); if (a && b) { r.time = a.t; r.end = b.t; } }
       else {
-        const one = (pre, ok) => { m = take(B + pre + HX + Z, ok); if (!m) return false; const a = mk2(G(1)); if (!a) { r.notes.push('Não entendi a hora. Confira.'); return true; } r.time = a.t; r._h = { h: a.h, p: a.p, vague: !a.p && !/\d ?h|:|horas?/.test(m[0]) }; return true; };
+        let m2; const one = (pre, ok) => { m = take(B + pre + HX + Z, ok); if (!m) return false; const a = mk2(G(1)); if (!a) { r.notes.push('Não entendi a hora. Confira.'); return true; } r.time = a.t; if (!a.p && a.h < 12 && (m2 = take('(?:^|(?<!\\bcafe)[\\s\\u0001])(?:de |pela |a |na )(manha|tarde|noite)' + Z))) { a.p = m2[1]; if (a.p !== 'manha' && !(a.p === 'noite' && a.h < 5)) { r.time = hhmm(mins(a.t) + 720); } } r._h = { h: a.h, p: a.p, vague: !a.p && !/\d ?h|:|horas?/.test(m[0]) }; return true; };
         one('(?:as |pelas |ate as )') || one('a ', x => /\ba (uma|\d+ ?h|\d+:)/.test(x[0])) || one('', x => !!(x[5] || /\d ?h(?![a-z])|\d:\d|\d ?(?:hs|hrs|horas?)|horas?\b/.test(x[0]) || (x[4] === 'meia'))) ||
           (take(B + '(?:ao |no )?meio[- ]dia e meia' + Z) && (r.time = '12:30')) || (take(B + '(?:ao |no )?meio[- ]dia' + Z) && (r.time = '12:00')) ||
           (take(B + '(?:a |as )?meia[- ]noite' + Z) && (r.time = '00:00', r.notes.push('Meia-noite é o começo do dia escolhido. Confira a data.')));
         if (!r.time && (m = take('(?:^|(?<!\\bcafe)[\\s\\u0001])(?:de |pela |a |à )(manha|tarde|noite)' + Z))) r.notes.push('Escolha a hora: você escreveu "' + { manha: 'manhã', tarde: 'tarde', noite: 'noite' }[m[1]] + '".');
-        const v = r._h; if (v && !v.p && v.h > 0 && v.h < 12 && !r.rep) { const pm = hhmm(mins(r.time) + 720); if ((v.vague && v.h < 6) || (r.date === today && at(today, r.time) <= now && at(today, pm) > now)) { r.notes.push('Entendi ' + pm + '. Mude se for de manhã.'); r.time = pm; } }
+        const v = r._h; if (v && !v.p && v.h > 0 && v.h < 12 && !r.rep) { const pm = hhmm(mins(r.time) + 720); if ((v.vague && v.h < 6 && !(v.h > 2 && /\b(?:acord|levant|despert|cafe da manha|madrug|voo|aeroporto)/.test(whole))) || (r.date === today && at(today, r.time) <= now && at(today, pm) > now)) { r.notes.push('Entendi ' + pm + '. Mude se for de manhã.'); r.time = pm; } }
       }
       if (r.time && !r.end && (m = take(B + '(?:por|durante) ' + N1 + ' ?(h|horas?|min|minutos?)' + Z))) r.end = hhmm(mins(r.time) + num(m[1]) * (m[2][0] === 'h' ? 60 : 1));
     }
+    if (avh && r.time && mins(r.time) > mins(avh)) r.rem = [...(r.rem || []), mins(r.time) - mins(avh)]; else if (avh) r.notes.push('Não entendi a hora do aviso. Escolha em Lembrar.');
     delete r._h; if (lasts && r.time && !r.end && !r.more) r.end = hhmm(mins(r.time) + lasts);
     if (every) { if (!r.time) r.notes.push('Escreva a primeira hora. Exemplo: às 6h, de ' + every + ' em ' + every + ' horas.'); else { r.more = []; for (let t = mins(r.time) + every * 60; t < mins(r.time) + 1440; t += every * 60) r.more.push(hhmm(t)); if (!r.rep) r.rep = { f: 'd' }; } }
     if (r.more && r.more.length) r.notes.push('Serão ' + (r.more.length + 1) + ' itens: ' + [r.time, ...r.more].join(', ') + '.'); else r.more = null;
@@ -231,12 +296,17 @@ const Core = (() => {
     cut.sort((a, b) => a[0] - b[0]); let t = '', p = 0; for (const [a, b] of cut) { if (a >= p) t += src.slice(p, a) + ' '; p = Math.max(p, b); } t += src.slice(p);
     t = t.replace(/\s+/g, ' ').replace(/ ([,.;!?])/g, '$1').replace(/([,.;])(?:\s*(?:e\b)?\s*[,.;])+/g, '$1').trim();
     r.kind = EXAM.test(whole) ? 'exame' : (r.time && r.end) || APPT.test(whole) ? 'compromisso' : 'tarefa';
-    if (r.rem) r.rem = [...new Set(r.rem)].sort((a, b) => a - b); if (r.kind !== 'tarefa' && !r.place) { const pl = /\s(?:n[oa]s?|em) ((?:lab|laboratorio|clinica|hospital|consultorio|shopping|restaurante|posto|unidade|rua|av|avenida|escritorio|predio|faculdade|maua|bar|casa)\b.*)$/.exec(flat(t)); if (pl) { r.place = t.slice(pl.index + pl[0].length - pl[1].length).trim(); t = t.slice(0, pl.index); } }
+    if (r.rem) r.rem = [...new Set(r.rem)].sort((a, b) => a - b); if (!r.place) { const ft = flat(t), pl2 = r.kind === 'compromisso' && /\s(?:n[oa]s?) ([A-ZÀ-Ú][^,]*)$/.exec(t), pl3 = (r.date || r.time) && new RegExp('^(.*?)\\s(?:n[oa]s?|ao|em|pr[ao]|para [oa]) ((?:' + LUG + ')(?![a-z]).*)$').exec(ft);
+      if (pl3) { r.place = t.slice(ft.length - pl3[2].length).trim(); if (/\s/.test(pl3[1].trim().replace(/^.*\b(?:preciso|tenho que|vou|quero|eu)\s+/, '')) || APPT.test(pl3[1]) || EXAM.test(pl3[1])) t = t.slice(0, pl3[1].length); else if (!/\s/.test(r.place)) r.place = ''; } else if (pl2) { r.place = pl2[1].trim(); t = t.slice(0, pl2.index); } }
+    if (r.kind !== 'tarefa' && !r.place) { const pl = /\s(?:n[oa]s?|em) ((?:lab|laboratorio|clinica|hospital|consultorio|shopping|restaurante|posto|unidade|rua|av|avenida|escritorio|predio|faculdade|maua|bar|casa)\b.*)$/.exec(flat(t)); if (pl) { r.place = t.slice(pl.index + pl[0].length - pl[1].length).trim(); t = t.slice(0, pl.index); } }
+    if (!r.place && r.kind !== 'tarefa') { const e = /\s(?:(?:n[oa]|em) )?((?:rua|avenida|av\.?|alameda|praca|rodovia|travessa|estrada) \S.*)$/.exec(flat(t)); if (e) { r.place = t.slice(t.length - e[1].length).trim(); t = t.slice(0, e.index); } }
+    { const e = r.place && new RegExp('\\s(?=' + VB + ' )').exec(flat(r.place)); if (e) { t += ' ' + r.place.slice(e.index).trim(); r.place = r.place.slice(0, e.index); } }
     const trim = s => s.replace(/^[\s,;:.!–-]+/, '').replace(/[\s,;:.!–-]+$/, '');
     t = trim(t).replace(/^me acord[ae]r?\b/i, 'acordar').replace(/^(?:por favor,? )?(?:me |não me deixe esquecer de |preciso |tenho que |tenho )?(?:lembr[ae]r?(?:-me)?(?: d[eoa])?|marca?r?|agendar?|anotar?|adicionar?|avis[ae]r?(?: d[eoa])?)\s+/i, '').replace(/^(?:tenho que|preciso|tenho)\s+/i, '');
     for (let i = 0; i < 3; i++) t = trim(t).replace(/(?:^|[\s,]+)(?:no|na|em|de|do|da|às|as|para|pra|dia|e|a|o|até|ate|das|agora|eu|que|você|voce|quero)$/i, '');
-    t = trim(t); r.title = t ? t[0].toUpperCase() + t.slice(1) : '';
-    if (r.kind === 'exame') r.shared = false;
+    t = trim(t).replace(/^(?:eu )?(?:(?:tenho|temos|teremos|tem|vai ter|vou ter|terei|preciso|vou|quero|queria)(?: que)?(?: voc[êe])?)(?: (?:marcar?|marque|colocar?|coloque|agendar?|agende))?(?: (?:uma?|o|a))?\s+(?=\S)/i, '').replace(/^(?:marc(?:a|ar|que)|agend(?:a|ar|e)|anot(?:a|ar|e)|coloc(?:a|ar(?= uma? ))|coloque|adicion(?:a|ar|e)|cri(?:a|ar|e)|bota|p[õo]e) (?:(?:uma?|o|a) )?(?=\S)/i, '').replace(/^uma? (?=\S)/i, '').replace(/\s+(?:a|o|uma?)$/i, '');
+    t = trim(t).replace(/^eu (?=\S)/i, ''); r.title = t ? t[0].toUpperCase() + t.slice(1) : '';
+    r.place = r.place.replace(/[\s,.;]+$/, ''); if (r.kind === 'exame') r.shared = false;
     if (r.date && holiday(r.date) && !r.rep) r.notes.push(cap(fmt(r.date)) + ' é feriado: ' + holiday(r.date) + '.');
     return r;
   }
@@ -298,6 +368,6 @@ const Core = (() => {
     for (const a of alarms(items, days, cfg, now, 900, 30, snz)) L.push('BEGIN:VEVENT', 'UID:' + a.id + '@agenda-pessoal', 'DTSTAMP:' + u(now), 'DTSTART:' + u(a.when), 'DTEND:' + u(new Date(+a.when + 5 * 6e4)), 'SUMMARY:' + e(a.title), 'DESCRIPTION:' + e(a.body), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0S', 'DESCRIPTION:' + e(a.title), 'END:VALARM', 'END:VEVENT');
     L.push('END:VCALENDAR'); return L.map(fold).join('\r\n') + '\r\n';
   }
-  return { iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, fmt, repText, defRem, desperta, human, alarms, ics, DN, DS, MN };
+  return { iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, varios, fmt, repText, defRem, desperta, human, alarms, ics, DN, DS, MN };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
