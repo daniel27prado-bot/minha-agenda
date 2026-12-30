@@ -1,0 +1,38 @@
+# Uma vez por dia, pergunta a hora ao servidor da agenda, para o plano gratuito não pausar por falta de uso.
+# Não lê nem muda dado nenhum. A chave abaixo é a pública, a mesma que já está em nuvem.js.
+name: Consulta diária ao servidor
+on:
+  schedule:
+    - cron: "23 9 * * *" # 6h23 em Brasília
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/servidor.yml"]
+permissions:
+  contents: write # só para o registro mensal abaixo
+concurrency: servidor
+jobs:
+  consulta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Perguntar a hora
+        env:
+          SERVIDOR: https://wrpgvamvzjvbqgsbbzqi.supabase.co
+          CHAVE: sb_publishable_-J6vRmw6eYvVLWQPaxHX1Q_3qRQH8jd
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsS --retry 5 --retry-delay 20 --retry-all-errors --max-time 30 -X POST "$SERVIDOR/rest/v1/rpc/vivo" -H "apikey: $CHAVE" -H "Content-Type: application/json" -d '{}'
+            echo; sleep 5
+          done
+      # O GitHub desliga tarefas agendadas após 60 dias sem mudança no repositório: um registro a cada 30 dias evita isso.
+      - uses: actions/checkout@v4
+      - name: Registro mensal
+        run: |
+          idade=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "Última mudança há $idade dias"
+          if [ "$idade" -ge 30 ]; then
+            date -u +%F > .github/servidor-em-uso
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/servidor-em-uso && git commit -m "Servidor em uso" && git push
+          fi
