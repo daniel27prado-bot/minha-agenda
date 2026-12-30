@@ -282,3 +282,18 @@ main:focus-visible{outline:none}
 .sons{display:grid;margin-top:8px}.sons button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 2px;text-align:left;font-size:17px;border-bottom:1px solid var(--linha)}.sons button[data-a=som] svg{visibility:hidden}.sons button[aria-pressed=true]{font-weight:640}.sons button[aria-pressed=true] svg{visibility:visible}
 #f-desp{padding:8px 0}
 .vario{border-top:1px solid var(--linha);padding:12px 0}.vario input{height:44px;border:0;background:none;font-size:16px;width:100%;border-radius:var(--r1);color:inherit}.v-top{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center}.v-top input{font-size:18px;font-weight:640}.v-top button{height:44px;display:grid;place-items:center}.v-qd{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}.v-qd input{font-weight:560}.ouvindo{min-height:4.5em;font-size:19px;line-height:1.4;margin:12px 0 20px;text-align:left;overflow-wrap:anywhere}
+
+/* hábitos */
+.habs{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 20px}
+.habs button{padding:10px 12px;border-radius:var(--r2);box-shadow:inset 0 0 0 1.5px var(--linha);min-height:62px;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.habs strong{font-weight:560;font-size:15px;overflow-wrap:anywhere}.habs span{font-size:14px;color:var(--tinta-2);line-height:1.3}
+.habs .tem{background:var(--meu-suave);box-shadow:none}.habs .tem span{color:var(--tinta)}
+.hab .hj{margin-top:0}.hab .ic{margin:-6px -8px -6px 0}.hab h2{overflow-wrap:anywhere}
+.livro{display:block;width:100%;padding:10px 0 4px}.livro strong{display:block;font-weight:560}.livro .sec{display:block}
+.s7d{display:grid;grid-template-columns:repeat(7,1fr);margin:12px 0 8px;text-align:center;font-size:13px;color:var(--tinta-2)}
+.s7d i{display:block;width:18px;height:18px;margin:0 auto 4px;border-radius:6px;border:1.75px solid var(--linha)}.s7d .on i{background:var(--meu);border-color:var(--meu)}.s7d .hoje{color:var(--tinta);font-weight:640}.s7d .hoje:not(.on) i{border-color:var(--contorno)}
+.exr{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:4px 8px;padding:8px 0 12px;border-bottom:1px solid var(--linha);align-items:end}
+.exr input{width:100%;height:44px;border:1.5px solid var(--contorno);border-radius:var(--r2);background:var(--fundo);padding:0 10px;font-size:16px}.exr .ex-n{grid-column:1/3;font-weight:560}.exr .ic{justify-self:end}.exr label{font-size:13px;color:var(--tinta-2);display:grid;gap:2px}.exr label input{color:var(--tinta)}
+.total{font-size:44px;font-weight:640;font-stretch:112%;letter-spacing:-.015em;line-height:1.1;margin:8px 0}.total small{font-size:18px;font-weight:500;color:var(--tinta-2)}
+.ev.hr{grid-template-columns:72px minmax(0,1fr)}
+.livro strong,.ev strong,.chips button,.hab p{overflow-wrap:anywhere;text-align:left}

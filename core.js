@@ -368,6 +368,31 @@ const Core = (() => {
     for (const a of alarms(items, days, cfg, now, 900, 30, snz)) L.push('BEGIN:VEVENT', 'UID:' + a.id + '@agenda-pessoal', 'DTSTAMP:' + u(now), 'DTSTART:' + u(a.when), 'DTEND:' + u(new Date(+a.when + 5 * 6e4)), 'SUMMARY:' + e(a.title), 'DESCRIPTION:' + e(a.body), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0S', 'DESCRIPTION:' + e(a.title), 'END:VALARM', 'END:VEVENT');
     L.push('END:VCALENDAR'); return L.map(fold).join('\r\n') + '\r\n';
   }
-  return { iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, varios, fmt, repText, defRem, desperta, human, alarms, ics, DN, DS, MN };
+  /* ---------- hábitos: só contas, sem tela ----------
+     h = { nome, tipo: treino|leitura|agua|marca|conta, sem, meta, passo, uni }; registro = { h, d, at, ... } */
+  const hab = (() => {
+    const n = x => { const t = String(x ?? '').trim(); if (typeof x !== 'number' && !/^(\d{1,3}(\.\d{3})+(,\d+)?|\d+([.,]\d+)?)$/.test(t)) return null; const v = typeof x === 'number' ? x : +(/^\d{1,3}(\.\d{3})+(,|$)/.test(t) ? t.replace(/\./g, '') : t).replace(',', '.'); return Number.isFinite(v) && v >= 0 ? v : null; };
+    const br = x => (+x).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    const ordem = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.at || 0) - (b.at || 0);
+    const junta = docs => docs.flatMap(d => Object.entries(d && d.r || {})).filter(([, r]) => r && typeof r === 'object' && r.h && /^\d{4}-\d\d-\d\d$/.test(r.d || '')).map(([id, r]) => ({ ...r, id })).sort(ordem);
+    // onde a leitura está: vale o registro mais recente; sem registro, o ponto em que o livro foi cadastrado
+    const ponto = (b, regs) => { const l = regs.filter(r => r.livro === b.id); let pag = b.ini || 0, cap = b.cap || ''; for (const r of l) { if (r.ate != null) pag = r.ate; if (r.cap) cap = r.cap; } return { pag, cap, n: l.length, ult: l.length ? l[l.length - 1].d : null }; };
+    const paginas = (livros, regs) => { const at = {}, out = {}; for (const r of regs) if (r.livro) { const a = at[r.livro] ?? ((livros[r.livro] || {}).ini || 0); if (r.ate != null) { out[r.id] = Math.max(0, r.ate - a); at[r.livro] = r.ate; } else out[r.id] = 0; } return out; };
+    const vale = r => r.v === undefined || r.v === null ? true : r.v > 0;
+    const seg = t => add(t, -((dow(t) + 6) % 7));
+    const semana = (regs, id, t) => { const s = seg(t), on = new Set(regs.filter(r => r.h === id && vale(r)).map(r => r.d)); const dias = Array.from({ length: 7 }, (_, i) => { const d = add(s, i); return { d, on: on.has(d), fut: d > t }; }); return { dias, n: dias.filter(x => x.on).length }; };
+    const treino = r => [r.mod || 'Treino', r.min ? r.min + ' min' : '', r.km ? br(r.km) + ' km' : '', r.ex && r.ex.length ? r.ex.length + (r.ex.length === 1 ? ' exercício' : ' exercícios') : ''].filter(Boolean).join(', ');
+    const exer = e => [e.n, [e.s ? e.s + (e.s == 1 ? ' série' : ' séries') : '', e.r ? (e.s ? 'de ' : '') + e.r + (/^\d+$/.test(e.r) && !e.s ? ' repetições' : '') : ''].filter(Boolean).join(' '), e.kg ? br(e.kg) + ' kg' : ''].filter(Boolean).join(', ');
+    const pg = x => br(x) + (x === 1 ? ' página' : ' páginas');
+    function resumo(h, l, ctx) {
+      l = l.filter(vale); if (!l.length) return '';
+      if (h.tipo === 'treino') return l.length === 1 ? treino(l[0]) : l.length + ' treinos, ' + l.reduce((s, r) => s + (r.min || 0), 0) + ' min';
+      if (h.tipo === 'leitura') { const p = l.reduce((s, r) => s + (ctx.pags[r.id] || 0), 0), m = l.reduce((s, r) => s + (r.min || 0), 0), u = l[l.length - 1]; return [p ? pg(p) : '', m ? m + ' min' : '', u.ate != null ? 'na página ' + u.ate : u.cap ? 'capítulo ' + u.cap : ''].filter(Boolean).slice(0, 2).join(', ') || 'Li hoje'; }
+      if (h.tipo === 'marca') return 'Feito'; const v = l.reduce((s, r) => s + (r.v || 0), 0); return br(v) + (h.meta ? ' de ' + br(h.meta) : '') + ' ' + (h.uni || (h.tipo === 'agua' ? 'ml' : 'vezes'));
+    }
+    const soma = (h, l, ctx) => { l = l.filter(vale); const d = new Set(l.map(r => r.d)).size, x = [d + (d === 1 ? ' dia' : ' dias')], m = l.reduce((s, r) => s + (r.min || 0), 0), km = l.reduce((s, r) => s + (r.km || 0), 0), p = l.reduce((s, r) => s + (ctx.pags[r.id] || 0), 0); if (h.tipo === 'leitura' && p) x.push(pg(p)); if (m) x.push(m + ' min'); if (km) x.push(br(km) + ' km'); if (h.tipo === 'agua' || h.tipo === 'conta') x.push(br(l.reduce((s, r) => s + (r.v || 0), 0)) + ' ' + (h.uni || 'ml')); return x.join(', '); };
+    return { n, br, junta, ponto, paginas, semana, seg, treino, exer, resumo, soma, vale, pg };
+  })();
+  return { hab, iso, cap, at, add, dow, diff, mins, hhmm, pad, noAcc, holiday, falls, occ, list, conflicts, span, parse, varios, fmt, repText, defRem, desperta, human, alarms, ics, DN, DS, MN };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
